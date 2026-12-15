@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   const parseResult = createExpenseSchema.safeParse(body);
   if (!parseResult.success) {
     return NextResponse.json(
-       { error: { code:"Bad_Request", message:"Input is malformed", logs:parseResult.error.flatten() } } 
+       { error: { code:"BAD_REQUEST", message:"Input is malformed", logs:parseResult.error.flatten() } } 
     );
   }
   const data = parseResult.data;
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
   const sessionToken = cookieJar.get(SESSION_COOKIE)?.value;
   const userId = verifySessionToken(sessionToken);
   if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: { code: "UNAUTHENTICATED", message:"User lacks authentication credentials" } });
   }
   const [currentUser] = await db
     .select()
@@ -61,11 +61,11 @@ export async function GET(req: NextRequest) {
     .where(eq(users.id, Number(userId)))
     .limit(1);
   if (!currentUser) {
-    return NextResponse.json({ error: "User not found" }, { status: 404 });
+    return NextResponse.json({ error: { code: "NOT_FOUND", message:"User not found" } });
   }
   const result = parseExpenseListQuery(req.nextUrl);
  if (!result.success) {
-  return NextResponse.json({ error: result.error.flatten() }, { status: 400 });
+  return NextResponse.json( { error: { code:"BAD_REQUEST", message:"Input is malformed", logs:result.error.flatten() } });
  }
  const query = result.data;
   const conditions = [];
