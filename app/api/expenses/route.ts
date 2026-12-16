@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
       amountCents: data.amount_cents,
       currency: data.currency,
       usdEquivalentCents,
-      status: "DRAFT"
+      status: data.status
     })
     .returning();
   return NextResponse.json({ data: expense }, { status: 201 });
