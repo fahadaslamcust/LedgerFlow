@@ -52,8 +52,7 @@ export const createExpenseSchema = z.object({
       .string()
       .trim()
       .min(5, "description must be at least 5 characters")
-      .max(500, "description must be at most 500 characters"),
-    status: z.enum(["REIMBURSED","APPROVED","SUBMITTED","DRAFT","REJECTED"])
+      .max(500, "description must be at most 500 characters")
   }).strict();
 
 export type CreateExpenseInput = z.infer<typeof createExpenseSchema>;

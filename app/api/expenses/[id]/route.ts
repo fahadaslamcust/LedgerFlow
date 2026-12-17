@@ -61,6 +61,7 @@ export async function PATCH(req: NextRequest,{ params }: { params: Promise<{ id:
     .returning();
   return NextResponse.json(updated);
 }
+// req is not used in the function but it is passed because next js expects this function to have 2 arguments
 export async function DELETE( req: NextRequest,{ params }: { params: Promise<{ id: string }> }) {
   const cookieJar = await cookies();
   const userId = verifySessionToken(cookieJar.get(SESSION_COOKIE)?.value);
