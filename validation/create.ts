@@ -27,8 +27,11 @@ export const createExpenseSchema = z.object({
     expense_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/,"expense_date must be in YYYY-MM-DD format")
       .refine(
         (val) => {
-          const date = new Date(`${val}T00:00:00Z`);
-          if (Number.isNaN(date.getTime())) return false;
+          const [y, m, d] = val.split("-").map(Number);
+          const date = new Date(Date.UTC(y, m - 1, d));
+          if (Number.isNaN(date.getTime()) || date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) {
+            return false;
+          }
           const now = new Date();
           const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
           if (date.getTime() > todayUtc.getTime()) return false;
@@ -39,7 +42,7 @@ export const createExpenseSchema = z.object({
         },
         {
           message:
-            "expense_date must not be in the future and must not be older than 365 days",
+            "expense_date must be a valid calendar date it must not be in the future and must not be older than 365 days",
         }
       ),
     category: z.enum(CATEGORIES),
@@ -61,6 +64,10 @@ export function calculateUsdEquivalentCents(
   amountCents: number,
   currency: (typeof SUPPORTED_CURRENCIES)[number]
 ): number {
+  if (currency === "USD") {
+    const usd = amountCents / 100;
+    return usd;
+  }
   const rate = FX_RATES[currency];
   return Math.round(amountCents * rate);
 }

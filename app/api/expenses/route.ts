@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   const parseResult = createExpenseSchema.safeParse(body);
   if (!parseResult.success) {
     return NextResponse.json(
-       { error: { code:"BAD_REQUEST", message:"Input is malformed", logs:parseResult.error.flatten() } } 
+       { error: { code:"VALIDATION_ERROR", message:"Input is malformed", fieldErrors:parseResult.error.flatten().fieldErrors } } 
     );
   }
   const data = parseResult.data;
