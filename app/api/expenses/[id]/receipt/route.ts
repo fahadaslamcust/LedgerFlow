@@ -86,7 +86,7 @@ export async function POST(req: NextRequest,{ params }: { params: Promise<{ id: 
   const buffer = Buffer.from(await file.arrayBuffer());
   const detected = detectMimeTypeByMagicNumber(buffer);
   if (!detected || !ALLOWED_MIME_TYPES.has(detected.mime)) {
-    return NextResponse.json({ error: { code: "BAD_REQUEST", message: "Unsupported file type. Allowed: PNG, JPEG, PDF" } });
+    return NextResponse.json({ error: { code: "INVALID_FILE_SIGNATURE", message: "Unsupported file type. Allowed: PNG, JPEG, PDF" } });
   }
   const originalName = sanitizeOriginalName(file.name);
   const storageKey = `${randomUUID()}.${detected.ext}`;
