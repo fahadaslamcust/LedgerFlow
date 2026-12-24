@@ -9,7 +9,6 @@ type DemoAccount = {
   role: "EMPLOYEE" | "MANAGER" | "FINANCE";
 };
 
-// Keep these in sync with your seed script.
 const DEMO_ACCOUNTS: DemoAccount[] = [
   { label: "Ali Khan", email: "ali.employee@acme.io", role: "EMPLOYEE" },
   { label: "Sara Haider", email: "sara.employee@acme.io", role: "EMPLOYEE" },
@@ -27,23 +26,19 @@ export default function LoginPage() {
   const emailId = useId();
   const hintId = useId();
   const errorId = useId();
-
   const inputRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("idle");
-
   const pending = status !== "idle";
   const stepIndex = status === "idle" ? 0 : status === "signing-in" ? 1 : 2;
-
   function validate(value: string): string | null {
     const trimmed = value.trim();
     if (!trimmed) return "Enter your work email.";
     if (!EMAIL_PATTERN.test(trimmed)) return "That doesn't look like a valid email address.";
     return null;
   }
-
   async function signIn(value: string) {
     const problem = validate(value);
     if (problem) {
@@ -52,21 +47,16 @@ export default function LoginPage() {
       inputRef.current?.focus();
       return;
     }
-
     setFieldError(null);
     setServerError(null);
     setStatus("signing-in");
-
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: value.trim() }),
       });
-      const payload = (await res.json().catch(() => null)) as
-        | { error?: { code?: string; message?: string } }
-        | null;
-
+      const payload = (await res.json().catch(() => null)) as | { error?: { code?: string; message?: string } } | null;
       if (!res.ok) {
         setServerError(
           payload?.error?.code === "NOT_FOUND"
@@ -76,7 +66,6 @@ export default function LoginPage() {
         setStatus("idle");
         return;
       }
-
       setStatus("redirecting");
       router.replace("/expenses");
       router.refresh();
@@ -85,7 +74,6 @@ export default function LoginPage() {
       setStatus("idle");
     }
   }
-
   function quickLogin(account: DemoAccount) {
     if (pending) return;
     setEmail(account.email);
@@ -99,7 +87,6 @@ export default function LoginPage() {
           <header className="mb-6">
             <h1 className="text-xl font-semibold text-slate-900 text-center">LedgerFlow</h1>
           </header>
-
           <form
             noValidate
             aria-busy={pending}
@@ -138,7 +125,6 @@ export default function LoginPage() {
               <p id={hintId} className="mt-1 text-xs text-slate-500">
                 Use this to look up your seeded account.
               </p>
-              {/* Reserved space: the error never shifts the layout. */}
               <div className="min-h-5">
                 {fieldError ? (
                   <p id={errorId} role="alert" className="text-xs font-medium text-red-600">
@@ -147,7 +133,6 @@ export default function LoginPage() {
                 ) : null}
               </div>
             </div>
-
             <button
               type="submit"
               disabled={pending}
@@ -162,8 +147,6 @@ export default function LoginPage() {
                 "Sign in"
               )}
             </button>
-
-            {/* Inline progress stepper, fixed height so nothing jumps. */}
             <div className="min-h-6" aria-live="polite">
               {pending ? (
                 <ol className="flex items-center gap-2 text-xs text-slate-500">
@@ -189,7 +172,6 @@ export default function LoginPage() {
                 </ol>
               ) : null}
             </div>
-
             <div className="min-h-5" aria-live="assertive">
               {serverError ? (
                 <p role="alert" className="text-xs font-medium text-red-600">
@@ -198,7 +180,6 @@ export default function LoginPage() {
               ) : null}
             </div>
           </form>
-
           <section className="mt-6 border-t border-slate-200 pt-5">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
               Demo accounts
@@ -225,4 +206,3 @@ export default function LoginPage() {
     </main>
   );
 }
-

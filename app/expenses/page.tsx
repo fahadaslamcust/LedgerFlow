@@ -12,8 +12,6 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-/* ------------------------------------------------------------------ types */
-
 type ExpenseStatus =
   | "DRAFT"
   | "SUBMITTED"
@@ -37,8 +35,6 @@ type Expense = {
   paymentRef: string | null;
   createdAt: string | null;
   updatedAt: string | null;
-  /** Not returned by GET /api/expenses yet — see notes below. */
-  hasReceipt?: boolean;
 };
 
 type ListResponse = {
@@ -56,8 +52,6 @@ type ActionKind =
   | "delete";
 
 type OpenForm = { id: number; kind: "reject" | "reimburse" } | null;
-
-/* -------------------------------------------------------------- constants */
 
 const STATUS_OPTIONS: { value: ExpenseStatus; label: string }[] = [
   { value: "DRAFT", label: "Draft" },
@@ -78,11 +72,7 @@ const CATEGORY_OPTIONS = [
   "OTHER",
 ];
 
-const CURRENCY_OPTIONS = ["USD", "EUR", "GBP"];
-const FX_RATES: Record<string, number> = { USD: 1, EUR: 1.08, GBP: 1.27 };
-
 const PAGE_SIZE = 10;
-const FETCH_LIMIT = 100; // GET /api/expenses caps `limit` at 100
 
 const ACTION_PATH: Record<ActionKind, string> = {
   submit: "/submit",
@@ -109,8 +99,6 @@ const STATUS_LABEL: Record<ExpenseStatus, string> = {
   REIMBURSED: "Reimbursed",
 };
 
-/* ------------------------------------------------------------- formatting */
-
 const usdFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
@@ -128,14 +116,10 @@ function formatUsd(cents: number) {
 }
 
 function formatMoney(cents: number, currency: string) {
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency,
-    }).format(cents / 100);
-  } catch {
-    return `${(cents / 100).toFixed(2)} ${currency}`;
-  }
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+  }).format(cents);
 }
 
 function formatDate(value: string) {
@@ -146,13 +130,6 @@ function formatDate(value: string) {
 function titleCase(value: string) {
   return value.charAt(0) + value.slice(1).toLowerCase();
 }
-
-// The API stores dollars for USD but cents for EUR/GBP, so recompute locally.
-function toUsdCents(row: Expense) {
-  return Math.round(row.amountCents * (FX_RATES[row.currency] ?? 1));
-}
-
-/* ------------------------------------------------------------ small parts */
 
 function ActionButton({
   children,
@@ -172,7 +149,6 @@ function ActionButton({
     primary: "text-slate-900 hover:bg-slate-100",
     danger: "text-red-600 hover:bg-red-50",
   } as const;
-
   return (
     <button
       type="button"
@@ -244,7 +220,7 @@ function KpiCard({
 function SkeletonRow() {
   return (
     <tr className="h-14">
-      {Array.from({ length: 8 }).map((_, index) => (
+      {Array.from({ length: 7 }).map((_, index) => (
         <td key={index} className="px-4 py-3">
           <span
             aria-hidden="true"
@@ -357,7 +333,6 @@ function RowActions({
   onOpenForm: (form: OpenForm) => void;
 }) {
   const isBusy = busy?.id === row.id;
-
   return (
     <div className="flex flex-wrap items-center justify-end gap-1">
       {row.status === "DRAFT" ? (
@@ -386,7 +361,6 @@ function RowActions({
           </ActionButton>
         </>
       ) : null}
-
       {row.status === "SUBMITTED" ? (
         <>
           <ActionButton
@@ -406,7 +380,6 @@ function RowActions({
           </ActionButton>
         </>
       ) : null}
-
       {row.status === "APPROVED" ? (
         <ActionButton
           tone="primary"
@@ -416,7 +389,6 @@ function RowActions({
           Reimburse
         </ActionButton>
       ) : null}
-
       {row.status === "REJECTED" ? (
         <ActionButton
           disabled={isBusy}
@@ -426,7 +398,6 @@ function RowActions({
           Reopen
         </ActionButton>
       ) : null}
-
       {row.status === "REIMBURSED" ? (
         <span className="px-2 text-xs text-slate-400">Settled</span>
       ) : null}
@@ -434,32 +405,35 @@ function RowActions({
   );
 }
 
-/* ------------------------------------------------------------- dashboard */
-
 function ExpensesDashboard() {
   const router = useRouter();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const logout = async () => {
+    setLoggingOut(true);
+    setLogoutError(null);
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok && response.status !== 401) {
+        setLogoutError(`Couldn't log out (${response.status}). Try again.`);
+        setLoggingOut(false);
+        return;
+      }
+      window.location.replace("/login");
+    } catch {
+      setLogoutError("Network error. You are still logged in.");
+      setLoggingOut(false);
+    }
+  };
   const pathname = usePathname();
   const searchParams = useSearchParams();
-
-  const searchId = useId();
-  const searchHintId = useId();
   const categoryId = useId();
-  const currencyId = useId();
-  const dateErrorId = useId();
   const errorId = useId();
   const formFieldId = useId();
   const formErrorId = useId();
-
-  /* ------------------------------------------------------- URL state */
-
-  const q = searchParams.get("q") ?? "";
   const statusParam = searchParams.get("status") ?? "";
   const category = searchParams.get("category") ?? "";
-  const currency = searchParams.get("currency") ?? "";
-  const from = searchParams.get("from") ?? "";
-  const to = searchParams.get("to") ?? "";
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
-
   const statuses = useMemo(
     () =>
       statusParam
@@ -469,7 +443,6 @@ function ExpensesDashboard() {
         ),
     [statusParam]
   );
-
   const setParams = useCallback(
     (updates: Record<string, string | null>) => {
       const next = new URLSearchParams(searchParams.toString());
@@ -485,58 +458,36 @@ function ExpensesDashboard() {
     },
     [pathname, router, searchParams]
   );
-
   const resetFilters = useCallback(() => {
-    setSearchDraft("");
     router.replace(pathname, { scroll: false });
   }, [pathname, router]);
-
   const toggleStatus = (value: ExpenseStatus) => {
-    const next = statuses.includes(value)
-      ? statuses.filter((status) => status !== value)
-      : [...statuses, value];
-    setParams({ status: next.length > 0 ? next.join(",") : null });
+    setParams({ status: statuses.includes(value) ? null : value });
   };
-
-  /* --------------------------------------------------- debounced search */
-
-  const [searchDraft, setSearchDraft] = useState(q);
-
-  useEffect(() => {
-    setSearchDraft(q);
-  }, [q]);
-
-  useEffect(() => {
-    if (searchDraft === q) return;
-    const timer = setTimeout(() => {
-      setParams({ q: searchDraft.trim() || null });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchDraft, q, setParams]);
-
-  /* ------------------------------------------------------------ fetching */
-
   const [rows, setRows] = useState<Expense[]>([]);
+  const [pagination, setPagination] = useState<ListResponse["pagination"]>({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 0,
+  });
+  const [apiKpis, setApiKpis] = useState<ListResponse["kpis"]>({ byStatus: [] });
   const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-
   const serverStatus = statuses.length === 1 ? statuses[0] : null;
-
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({
-      page: "1",
-      limit: String(FETCH_LIMIT),
+      page: String(page),
+      limit: String(PAGE_SIZE),
       sortBy: "expenseDate",
       sortOrder: "desc",
     });
     if (serverStatus) params.set("status", serverStatus);
     if (category) params.set("category", category);
-
     setPhase("loading");
     setError(null);
-
     fetch(`/api/expenses?${params.toString()}`, {
       signal: controller.signal,
       headers: { Accept: "application/json" },
@@ -552,6 +503,8 @@ function ExpensesDashboard() {
       })
       .then((payload) => {
         setRows(payload.data ?? []);
+        setPagination(payload.pagination);
+        setApiKpis(payload.kpis ?? { byStatus: [] });
         setPhase("ready");
       })
       .catch((cause: unknown) => {
@@ -563,72 +516,29 @@ function ExpensesDashboard() {
       });
 
     return () => controller.abort();
-  }, [serverStatus, category, reloadKey]);
-
-  /* ------------------------------------------------- client-side filters */
-
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return rows.filter((row) => {
-      if (statuses.length > 0 && !statuses.includes(row.status)) return false;
-      if (currency && row.currency !== currency) return false;
-      if (from && row.expenseDate < from) return false;
-      if (to && row.expenseDate > to) return false;
-      if (needle) {
-        const haystack = `${row.vendor} ${row.description}`.toLowerCase();
-        if (!haystack.includes(needle)) return false;
-      }
-      return true;
-    });
-  }, [rows, statuses, currency, from, to, q]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const pageRows = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
-  );
-
-  const filtersActive = Boolean(
-    q || statuses.length > 0 || category || currency || from || to
-  );
-
-  const dateError =
-    from && to && from > to
-      ? "Start date must be on or before the end date."
-      : null;
-
-  /* ---------------------------------------------------------------- KPIs */
-
+  }, [page, serverStatus, category, reloadKey]);
   const kpis = useMemo(() => {
-    const monthPrefix = new Date().toISOString().slice(0, 7);
-    let pending = 0;
-    let approved = 0;
-    let reimbursedThisMonth = 0;
-    let drafts = 0;
-
-    for (const row of filtered) {
-      const usdCents = toUsdCents(row);
-      if (row.status === "SUBMITTED") pending += usdCents;
-      else if (row.status === "APPROVED") approved += usdCents;
-      else if (row.status === "DRAFT") drafts += 1;
-      else if (row.status === "REIMBURSED") {
-        const stamp = row.updatedAt ?? row.expenseDate;
-        if (stamp.startsWith(monthPrefix)) reimbursedThisMonth += usdCents;
-      }
-    }
-
-    return { pending, approved, reimbursedThisMonth, drafts };
-  }, [filtered]);
-
-  /* ------------------------------------------------------------- actions */
-
+    const byStatus = new Map(
+      apiKpis.byStatus.map((item) => [item.status as ExpenseStatus, item])
+    );
+    const amountFor = (status: ExpenseStatus) =>
+      Number(byStatus.get(status)?.totalAmountCents ?? 0);
+    return {
+      pending: amountFor("SUBMITTED"),
+      approved: amountFor("APPROVED"),
+      reimbursedThisMonth: amountFor("REIMBURSED"),
+      drafts: Number(byStatus.get("DRAFT")?.count ?? 0),
+    };
+  }, [apiKpis]);
+  const currentPage = pagination.page || page;
+  const totalPages = Math.max(1, pagination.totalPages || 1);
+  const pageRows = rows;
+  const filtersActive = statuses.length > 0 || Boolean(category);
   const [busy, setBusy] = useState<{ id: number; kind: ActionKind } | null>(null);
   const [actionError, setActionError] = useState<{ id: number; message: string } | null>(null);
   const [openForm, setOpenForm] = useState<OpenForm>(null);
   const [formValue, setFormValue] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-
   const runAction = useCallback(
     async (id: number, kind: ActionKind, body?: unknown) => {
       setBusy({ id, kind });
@@ -663,7 +573,6 @@ function ExpensesDashboard() {
     },
     []
   );
-
   const submitForm = (id: number, kind: "reject" | "reimburse") => {
     const value = formValue.trim();
     if (kind === "reject" && value.length < 10) {
@@ -681,12 +590,8 @@ function ExpensesDashboard() {
       kind === "reject" ? { reason: value } : { payment_ref: value }
     );
   };
-
-  /* -------------------------------------------------------------- render */
-
   const showSkeleton = phase === "loading" && rows.length === 0;
   const isRefreshing = phase === "loading" && rows.length > 0;
-
   const chip = (active: boolean) =>
     `rounded-full border px-3 py-1 text-xs font-medium transition ${
       active
@@ -703,15 +608,28 @@ function ExpensesDashboard() {
             Track submissions, approvals, and reimbursements.
           </p>
         </div>
-        <Link
-          href="/expenses/new"
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-        >
-          New expense
-        </Link>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {logoutError ? (
+            <p role="alert" className="text-xs text-red-600">
+              {logoutError}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={logout}
+            disabled={loggingOut}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loggingOut ? "Logging out…" : "Log out"}
+          </button>
+          <Link
+            href="/expenses/new"
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            New expense
+          </Link>
+        </div>
       </div>
-
-      {/* KPI strip */}
       <section
         aria-label="Key figures"
         className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
@@ -729,7 +647,7 @@ function ExpensesDashboard() {
           loading={showSkeleton}
         />
         <KpiCard
-          label="Reimbursed this month"
+          label="Total reimbursed"
           value={formatUsd(kpis.reimbursedThisMonth)}
           hint="USD equivalent"
           loading={showSkeleton}
@@ -741,34 +659,11 @@ function ExpensesDashboard() {
           loading={showSkeleton}
         />
       </section>
-
-      {/* Filter toolbar */}
       <section
         aria-label="Filters"
         className="mt-6 rounded-xl border border-slate-200 bg-white p-4"
       >
         <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-56 flex-1">
-            <label
-              htmlFor={searchId}
-              className="block text-xs font-medium text-slate-600"
-            >
-              Search
-            </label>
-            <input
-              id={searchId}
-              type="search"
-              value={searchDraft}
-              onChange={(event) => setSearchDraft(event.target.value)}
-              placeholder="Vendor or description"
-              aria-describedby={searchHintId}
-              className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
-            />
-            <p id={searchHintId} className="sr-only">
-              Filters by vendor or description. Results update as you type.
-            </p>
-          </div>
-
           <div>
             <label
               htmlFor={categoryId}
@@ -792,71 +687,6 @@ function ExpensesDashboard() {
               ))}
             </select>
           </div>
-
-          <div>
-            <label
-              htmlFor={currencyId}
-              className="block text-xs font-medium text-slate-600"
-            >
-              Currency
-            </label>
-            <select
-              id={currencyId}
-              value={currency}
-              onChange={(event) =>
-                setParams({ currency: event.target.value || null })
-              }
-              className="mt-1 h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
-            >
-              <option value="">All currencies</option>
-              {CURRENCY_OPTIONS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <fieldset className="min-w-64">
-            <legend className="text-xs font-medium text-slate-600">
-              Date range
-            </legend>
-            <div className="mt-1 flex items-center gap-2">
-              <input
-                type="date"
-                aria-label="From date"
-                value={from}
-                max={to || undefined}
-                aria-invalid={dateError ? true : undefined}
-                aria-describedby={dateError ? dateErrorId : undefined}
-                onChange={(event) =>
-                  setParams({ from: event.target.value || null })
-                }
-                className="h-9 rounded-lg border border-slate-300 px-2 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
-              />
-              <span className="text-xs text-slate-400">to</span>
-              <input
-                type="date"
-                aria-label="To date"
-                value={to}
-                min={from || undefined}
-                aria-invalid={dateError ? true : undefined}
-                aria-describedby={dateError ? dateErrorId : undefined}
-                onChange={(event) =>
-                  setParams({ to: event.target.value || null })
-                }
-                className="h-9 rounded-lg border border-slate-300 px-2 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
-              />
-            </div>
-            <div className="min-h-4">
-              {dateError ? (
-                <p id={dateErrorId} role="alert" className="text-xs text-red-600">
-                  {dateError}
-                </p>
-              ) : null}
-            </div>
-          </fieldset>
-
           {filtersActive ? (
             <button
               type="button"
@@ -867,7 +697,6 @@ function ExpensesDashboard() {
             </button>
           ) : null}
         </div>
-
         <div
           role="group"
           aria-label="Filter by status"
@@ -894,8 +723,6 @@ function ExpensesDashboard() {
           ))}
         </div>
       </section>
-
-      {/* Error banner */}
       {phase === "error" ? (
         <div
           role="alert"
@@ -915,8 +742,6 @@ function ExpensesDashboard() {
           </button>
         </div>
       ) : null}
-
-      {/* Table */}
       <div
         className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white"
         aria-busy={phase === "loading"}
@@ -927,7 +752,6 @@ function ExpensesDashboard() {
             <div className="h-full w-1/3 animate-pulse bg-slate-400 motion-reduce:animate-none" />
           </div>
         ) : null}
-
         <div className="overflow-x-auto">
           <table className="w-full min-w-[960px] text-sm">
             <caption className="sr-only">
@@ -939,13 +763,10 @@ function ExpensesDashboard() {
                 <th scope="col" className="px-4 py-3 font-medium">Vendor</th>
                 <th scope="col" className="px-4 py-3 font-medium">Category</th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">
-                  Original amount
+                  Cents
                 </th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">
                   USD equivalent
-                </th>
-                <th scope="col" className="px-4 py-3 text-center font-medium">
-                  Receipt
                 </th>
                 <th scope="col" className="px-4 py-3 font-medium">Status</th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">
@@ -977,40 +798,7 @@ function ExpensesDashboard() {
                           {formatMoney(row.amountCents, row.currency)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums text-slate-900">
-                          {formatUsd(toUsdCents(row))}
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          {row.hasReceipt ? (
-                            <span
-                              className="inline-flex items-center gap-1 text-xs text-slate-600"
-                              title="Receipt attached"
-                            >
-                              <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              >
-                                <path
-                                  d="M8 7h8M8 11h8M8 15h5"
-                                  stroke="currentColor"
-                                  strokeWidth="1.5"
-                                  strokeLinecap="round"
-                                />
-                                <path
-                                  d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3Z"
-                                  stroke="currentColor"
-                                  strokeWidth="1.5"
-                                  strokeLinejoin="round"
-                                />
-                              </svg>
-                              <span className="sr-only">Receipt attached</span>
-                            </span>
-                          ) : (
-                            <span className="text-slate-300" aria-label="No receipt">
-                              —
-                            </span>
-                          )}
+                          ${row.usdEquivalentCents.toFixed(2)}
                         </td>
                         <td className="px-4 py-3">
                           <StatusBadge status={row.status} />
@@ -1028,20 +816,18 @@ function ExpensesDashboard() {
                           />
                         </td>
                       </tr>
-
                       {actionError?.id === row.id ? (
                         <tr>
-                          <td colSpan={8} className="px-4 pb-3">
+                          <td colSpan={7} className="px-4 pb-3">
                             <p role="alert" className="text-xs text-red-600">
                               {actionError.message}
                             </p>
                           </td>
                         </tr>
                       ) : null}
-
                       {openForm?.id === row.id ? (
                         <tr className="bg-slate-50">
-                          <td colSpan={8} className="px-4 py-3">
+                          <td colSpan={7} className="px-4 py-3">
                             <form
                               onSubmit={(event) => {
                                 event.preventDefault();
@@ -1107,10 +893,9 @@ function ExpensesDashboard() {
                       ) : null}
                     </Fragment>
                   ))}
-
-              {phase === "ready" && filtered.length === 0 ? (
+              {phase === "ready" && pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-16">
+                  <td colSpan={7} className="px-4 py-16">
                     <EmptyState
                       filtersActive={filtersActive}
                       onReset={resetFilters}
@@ -1121,14 +906,13 @@ function ExpensesDashboard() {
             </tbody>
           </table>
         </div>
-
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3">
           <p className="text-xs tabular-nums text-slate-500" aria-live="polite">
-            {filtered.length === 0
+            {pagination.total === 0
               ? "No results"
-              : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${
-                  (currentPage - 1) * PAGE_SIZE + pageRows.length
-                } of ${filtered.length}`}
+              : `Showing ${(currentPage - 1) * pagination.limit + 1}–${
+                  (currentPage - 1) * pagination.limit + pageRows.length
+                } of ${pagination.total}`}
           </p>
           <div className="flex items-center gap-2">
             <button
@@ -1164,3 +948,4 @@ export default function Page() {
     </Suspense>
   );
 }
+

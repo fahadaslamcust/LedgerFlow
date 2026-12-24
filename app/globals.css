@@ -1,1 +1,17 @@
 @import "tailwindcss";
+
+@layer base {
+/* prevent horizontal page overflow */
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  .flex > *,
+  .grid > * {
+    min-width: 0;
+  }
+  body {
+    overflow-wrap: break-word;
+  }
+}
