@@ -6,6 +6,10 @@ export const expenseListQuerySchema = z.object({
   status: z.string().optional(),
   category: z.string().optional(),
   department: z.string().optional(),
+  search: z.string().optional(),
+  currency: z.string().optional(),
+  dateFrom: z.string().optional(),
+  dateTo: z.string().optional(),
   sortBy: z.enum(["expenseDate", "createdAt", "amountCents"]).default("createdAt"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });

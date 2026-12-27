@@ -83,6 +83,20 @@ export async function GET(req: NextRequest) {
   if (query.department && currentUser.role === "FINANCE") {
     conditions.push(eq(expenses.department, query.department));
   }
+  if (query.search) {
+    conditions.push(
+      sql`(${expenses.vendor} ILIKE ${`%${query.search}%`} OR ${expenses.description} ILIKE ${`%${query.search}%`})`
+    );
+  }
+  if (query.currency) {
+    conditions.push(eq(expenses.currency, query.currency));
+  }
+  if (query.dateFrom) {
+    conditions.push(sql`${expenses.expenseDate} >= ${query.dateFrom}`);
+  }
+  if (query.dateTo) {
+    conditions.push(sql`${expenses.expenseDate} <= ${query.dateTo}`);
+  }
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const sortColumn = expenses[query.sortBy];
   const orderFn = query.sortOrder === "asc" ? asc : desc;
@@ -120,6 +134,6 @@ export async function GET(req: NextRequest) {
     },
     kpis: {
       byStatus: kpisResult,
-    },
+    }
   });
 }

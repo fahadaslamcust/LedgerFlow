@@ -9,8 +9,10 @@ import {
   useMemo,
   useState,
 } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import BulkImportModal from "./BulkImportModal";
+import ExpenseDrawer from "./ExpenseDrawer";
+import ExpenseDetailDrawer from "./ExpenseDetailDrawer";
 
 type ExpenseStatus =
   | "DRAFT"
@@ -72,6 +74,8 @@ const CATEGORY_OPTIONS = [
   "OTHER",
 ];
 
+const CURRENCY_OPTIONS = ["USD", "EUR", "GBP"];
+
 const PAGE_SIZE = 10;
 
 const ACTION_PATH: Record<ActionKind, string> = {
@@ -119,7 +123,7 @@ function formatMoney(cents: number, currency: string) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,
-  }).format(cents);
+  }).format(cents / 100);
 }
 
 function formatDate(value: string) {
@@ -265,9 +269,11 @@ function DashboardSkeleton() {
 function EmptyState({
   filtersActive,
   onReset,
+  onNew,
 }: {
   filtersActive: boolean;
   onReset: () => void;
+  onNew: () => void;
 }) {
   return (
     <div className="mx-auto flex max-w-sm flex-col items-center text-center">
@@ -310,12 +316,13 @@ function EmptyState({
           Reset filters
         </button>
       ) : (
-        <Link
-          href="/expenses/new"
+        <button
+          type="button"
+          onClick={onNew}
           className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
         >
           New expense
-        </Link>
+        </button>
       )}
     </div>
   );
@@ -326,7 +333,11 @@ function RowActions({
   busy,
   onAction,
   onOpenForm,
+  onEdit,
+  onView,
 }: {
+  onEdit: () => void;
+  onView: () => void;
   row: Expense;
   busy: { id: number; kind: ActionKind } | null;
   onAction: (id: number, kind: ActionKind) => void;
@@ -335,14 +346,16 @@ function RowActions({
   const isBusy = busy?.id === row.id;
   return (
     <div className="flex flex-wrap items-center justify-end gap-1">
+      <ActionButton onClick={onView}>View</ActionButton>
       {row.status === "DRAFT" ? (
         <>
-          <Link
-            href={`/expenses/${row.id}/edit`}
+          <button
+            type="button"
+            onClick={onEdit}
             className="rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
           >
             Edit
-          </Link>
+          </button>
           <ActionButton
             tone="primary"
             disabled={isBusy}
@@ -407,6 +420,9 @@ function RowActions({
 
 function ExpensesDashboard() {
   const router = useRouter();
+  const [drawer, setDrawer] = useState<{ expense: Expense | null } | null>(null);
+  const [viewing, setViewing] = useState<Expense | null>(null);
+  const [importing, setImporting] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const logout = async () => {
@@ -431,9 +447,19 @@ function ExpensesDashboard() {
   const errorId = useId();
   const formFieldId = useId();
   const formErrorId = useId();
+  const searchId = useId();
+  const currencyId = useId();
+  const dateFromId = useId();
+  const dateToId = useId();
+
   const statusParam = searchParams.get("status") ?? "";
   const category = searchParams.get("category") ?? "";
+  const search = searchParams.get("search") ?? "";
+  const currency = searchParams.get("currency") ?? "";
+  const dateFrom = searchParams.get("dateFrom") ?? "";
+  const dateTo = searchParams.get("dateTo") ?? "";
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
+
   const statuses = useMemo(
     () =>
       statusParam
@@ -443,6 +469,7 @@ function ExpensesDashboard() {
         ),
     [statusParam]
   );
+
   const setParams = useCallback(
     (updates: Record<string, string | null>) => {
       const next = new URLSearchParams(searchParams.toString());
@@ -458,12 +485,15 @@ function ExpensesDashboard() {
     },
     [pathname, router, searchParams]
   );
+
   const resetFilters = useCallback(() => {
     router.replace(pathname, { scroll: false });
   }, [pathname, router]);
+
   const toggleStatus = (value: ExpenseStatus) => {
     setParams({ status: statuses.includes(value) ? null : value });
   };
+
   const [rows, setRows] = useState<Expense[]>([]);
   const [pagination, setPagination] = useState<ListResponse["pagination"]>({
     page: 1,
@@ -476,6 +506,7 @@ function ExpensesDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const serverStatus = statuses.length === 1 ? statuses[0] : null;
+
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({
@@ -486,6 +517,10 @@ function ExpensesDashboard() {
     });
     if (serverStatus) params.set("status", serverStatus);
     if (category) params.set("category", category);
+    if (search) params.set("search", search);
+    if (currency) params.set("currency", currency);
+    if (dateFrom) params.set("dateFrom", dateFrom);
+    if (dateTo) params.set("dateTo", dateTo);
     setPhase("loading");
     setError(null);
     fetch(`/api/expenses?${params.toString()}`, {
@@ -516,7 +551,8 @@ function ExpensesDashboard() {
       });
 
     return () => controller.abort();
-  }, [page, serverStatus, category, reloadKey]);
+  }, [page, serverStatus, category, search, currency, dateFrom, dateTo, reloadKey]);
+
   const kpis = useMemo(() => {
     const byStatus = new Map(
       apiKpis.byStatus.map((item) => [item.status as ExpenseStatus, item])
@@ -530,15 +566,23 @@ function ExpensesDashboard() {
       drafts: Number(byStatus.get("DRAFT")?.count ?? 0),
     };
   }, [apiKpis]);
+
   const currentPage = pagination.page || page;
   const totalPages = Math.max(1, pagination.totalPages || 1);
   const pageRows = rows;
-  const filtersActive = statuses.length > 0 || Boolean(category);
+  const filtersActive =
+    statuses.length > 0 ||
+    Boolean(category) ||
+    Boolean(search) ||
+    Boolean(currency) ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo);
   const [busy, setBusy] = useState<{ id: number; kind: ActionKind } | null>(null);
   const [actionError, setActionError] = useState<{ id: number; message: string } | null>(null);
   const [openForm, setOpenForm] = useState<OpenForm>(null);
   const [formValue, setFormValue] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+
   const runAction = useCallback(
     async (id: number, kind: ActionKind, body?: unknown) => {
       setBusy({ id, kind });
@@ -573,6 +617,7 @@ function ExpensesDashboard() {
     },
     []
   );
+
   const submitForm = (id: number, kind: "reject" | "reimburse") => {
     const value = formValue.trim();
     if (kind === "reject" && value.length < 10) {
@@ -590,6 +635,7 @@ function ExpensesDashboard() {
       kind === "reject" ? { reason: value } : { payment_ref: value }
     );
   };
+
   const showSkeleton = phase === "loading" && rows.length === 0;
   const isRefreshing = phase === "loading" && rows.length > 0;
   const chip = (active: boolean) =>
@@ -622,12 +668,20 @@ function ExpensesDashboard() {
           >
             {loggingOut ? "Logging out…" : "Log out"}
           </button>
-          <Link
-            href="/expenses/new"
+          <button
+            type="button"
+            onClick={() => setImporting(true)}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Import CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrawer({ expense: null })}
             className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
           >
             New expense
-          </Link>
+          </button>
         </div>
       </div>
       <section
@@ -664,6 +718,25 @@ function ExpensesDashboard() {
         className="mt-6 rounded-xl border border-slate-200 bg-white p-4"
       >
         <div className="flex flex-wrap items-end gap-3">
+          {/* Search bar */}
+          <div className="flex-1 min-w-[200px]">
+            <label
+              htmlFor={searchId}
+              className="block text-xs font-medium text-slate-600"
+            >
+              Search vendor / description
+            </label>
+            <input
+              id={searchId}
+              value={search}
+              onChange={(event) =>
+                setParams({ search: event.target.value || null })
+              }
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
+              placeholder="Search vendor or description…"
+            />
+          </div>
+          {/* Category dropdown */}
           <div>
             <label
               htmlFor={categoryId}
@@ -686,6 +759,66 @@ function ExpensesDashboard() {
                 </option>
               ))}
             </select>
+          </div>
+          {/* Currency dropdown */}
+          <div>
+            <label
+              htmlFor={currencyId}
+              className="block text-xs font-medium text-slate-600"
+            >
+              Currency
+            </label>
+            <select
+              id={currencyId}
+              value={currency}
+              onChange={(event) =>
+                setParams({ currency: event.target.value || null })
+              }
+              className="mt-1 h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
+            >
+              <option value="">All currencies</option>
+              {CURRENCY_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
+          {/* Date From */}
+          <div>
+            <label
+              htmlFor={dateFromId}
+              className="block text-xs font-medium text-slate-600"
+            >
+              Date from
+            </label>
+            <input
+              id={dateFromId}
+              type="date"
+              value={dateFrom}
+              onChange={(event) =>
+                setParams({ dateFrom: event.target.value || null })
+              }
+              className="mt-1 h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
+            />
+          </div>
+          {/* Date To */}
+          <div>
+            <label
+              htmlFor={dateToId}
+              className="block text-xs font-medium text-slate-600"
+            >
+              Date to
+            </label>
+            <input
+              id={dateToId}
+              type="date"
+              value={dateTo}
+              onChange={(event) =>
+                setParams({ dateTo: event.target.value || null })
+              }
+              className="mt-1 h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
+            />
           </div>
           {filtersActive ? (
             <button
@@ -759,16 +892,24 @@ function ExpensesDashboard() {
             </caption>
             <thead className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
               <tr>
-                <th scope="col" className="px-4 py-3 font-medium">Date</th>
-                <th scope="col" className="px-4 py-3 font-medium">Vendor</th>
-                <th scope="col" className="px-4 py-3 font-medium">Category</th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Date
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Vendor
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Category
+                </th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">
-                  Cents
+                  Amount
                 </th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">
                   USD equivalent
                 </th>
-                <th scope="col" className="px-4 py-3 font-medium">Status</th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Status
+                </th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">
                   Actions
                 </th>
@@ -786,7 +927,9 @@ function ExpensesDashboard() {
                           {formatDate(row.expenseDate)}
                         </td>
                         <td className="px-4 py-3">
-                          <p className="font-medium text-slate-900">{row.vendor}</p>
+                          <p className="font-medium text-slate-900">
+                            {row.vendor}
+                          </p>
                           <p className="line-clamp-1 text-xs text-slate-500">
                             {row.description}
                           </p>
@@ -798,13 +941,15 @@ function ExpensesDashboard() {
                           {formatMoney(row.amountCents, row.currency)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums text-slate-900">
-                          ${row.usdEquivalentCents.toFixed(2)}
+                          {formatUsd(row.usdEquivalentCents)}
                         </td>
                         <td className="px-4 py-3">
                           <StatusBadge status={row.status} />
                         </td>
                         <td className="px-4 py-3">
                           <RowActions
+                            onView={() => setViewing(row)}
+                            onEdit={() => setDrawer({ expense: row })}
                             row={row}
                             busy={busy}
                             onAction={(id, kind) => void runAction(id, kind)}
@@ -853,7 +998,9 @@ function ExpensesDashboard() {
                                   }}
                                   aria-invalid={formError ? true : undefined}
                                   aria-describedby={
-                                    formError ? `${formErrorId}-${row.id}` : undefined
+                                    formError
+                                      ? `${formErrorId}-${row.id}`
+                                      : undefined
                                   }
                                   className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
                                 />
@@ -899,6 +1046,7 @@ function ExpensesDashboard() {
                     <EmptyState
                       filtersActive={filtersActive}
                       onReset={resetFilters}
+                      onNew={() => setDrawer({ expense: null })}
                     />
                   </td>
                 </tr>
@@ -937,6 +1085,26 @@ function ExpensesDashboard() {
           </div>
         </div>
       </div>
+      {importing ? (
+        <BulkImportModal
+          onClose={() => setImporting(false)}
+          onImported={() => setReloadKey((key) => key + 1)}
+        />
+      ) : null}
+      {viewing ? (
+        <ExpenseDetailDrawer
+          key={viewing.id}
+          expense={viewing}
+          onClose={() => setViewing(null)}
+        />
+      ) : null}
+      {drawer ? (
+        <ExpenseDrawer
+          expense={drawer.expense}
+          onClose={() => setDrawer(null)}
+          onSaved={() => setReloadKey((key) => key + 1)}
+        />
+      ) : null}
     </main>
   );
 }
@@ -948,4 +1116,3 @@ export default function Page() {
     </Suspense>
   );
 }
-

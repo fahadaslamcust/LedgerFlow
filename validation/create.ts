@@ -64,10 +64,6 @@ export function calculateUsdEquivalentCents(
   amountCents: number,
   currency: (typeof SUPPORTED_CURRENCIES)[number]
 ): number {
-  if (currency === "USD") {
-    const usd = amountCents / 100;
-    return usd;
-  }
   const rate = FX_RATES[currency];
   return Math.round(amountCents * rate);
 }

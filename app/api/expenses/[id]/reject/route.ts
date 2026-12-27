@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE, verifySessionToken } from "@/session";
 import { db } from "@/db";
-import { expenses,users } from "@/db/schema";
+import { expenses,users,expenseAuditLogs } from "@/db/schema";
 import {eq} from "drizzle-orm";
 import { reasonSchema } from "@/validation/reject";
 export async function POST(req: NextRequest,{ params }: { params: Promise<{ id: string }> }) {
@@ -42,5 +42,12 @@ export async function POST(req: NextRequest,{ params }: { params: Promise<{ id: 
         })
         .where(eq(expenses.id, existing.id))
         .returning();
+    await db.insert(expenseAuditLogs).values({
+            expenseId: String(existing.id),
+            actorId: String(currentUser.id),
+            action: "reject expense",
+            fromStatus: existing.status,
+            toStatus: updated.status
+        });
     return NextResponse.json(updated);
 }

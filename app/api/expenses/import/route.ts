@@ -18,7 +18,7 @@ const REQUIRED_HEADERS = [
 ] as const;
 type Header = (typeof REQUIRED_HEADERS)[number];
 type RowError = { row: number; field: string; message: string };
-function fail( code: string, message: string) {
+function fail( code: string, message: string ) {
   return NextResponse.json({ error: { code, message } });
 }
 export async function POST(req: NextRequest) {
