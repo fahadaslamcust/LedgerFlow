@@ -70,7 +70,7 @@ const createExpense = (expense_date: string) =>
   );
 // change the 1st string in .each since this is tomorrow's date it may change in the future so the test may fail
 describe("invalid dates", () => {
-  it.each(["2026-12-23","2020-01-01","2026-02-30"])("rejected with 422 and field error", async (expense_date) => {
+  it.each(["2026-12-29","2020-01-01","2026-02-30"])("rejected with 422 and field error", async (expense_date) => {
     const response = await createExpense(expense_date);
     const body = await response.json();
     expect(body.error.code).toBe("VALIDATION_ERROR");

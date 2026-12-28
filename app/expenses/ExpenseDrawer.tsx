@@ -8,12 +8,10 @@ import {
   createExpenseSchema,
 } from "@/validation/create";
 
-// Change this if your receipt route lives at a different path.
 const receiptUrl = (id: number) => `/api/expenses/${id}/receipt`;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const TYPES = ["image/png", "image/jpeg", "application/pdf"];
-const input =
-  "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900";
+const input ="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900";
 
 export type DrawerExpense = {
   id: number;
@@ -25,7 +23,6 @@ export type DrawerExpense = {
   description: string;
 };
 
-// The API currently sends errors with status 200, so check the body too.
 function errorMessage(status: number, payload: any): string | null {
   const error = payload?.error;
   if (status < 300 && payload && !error) return null;
@@ -59,12 +56,12 @@ export default function ExpenseDrawer({
   onClose,
   onSaved,
 }: {
-  expense: DrawerExpense | null; // null means create
+  expense: DrawerExpense | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const today = new Date().toISOString().slice(0, 10); // UTC, same as the server
+  const today = new Date().toISOString().slice(0, 10); 
   const [form, setForm] = useState(() => ({
     amount: expense ? (expense.amountCents / 100).toFixed(2) : "",
     currency: expense?.currency ?? "USD",
@@ -135,7 +132,6 @@ export default function ExpenseDrawer({
     setError(null);
     let id = savedId;
     try {
-      // An unchanged existing expense needs no PATCH.
       if (id === null || JSON.stringify(form) !== JSON.stringify(baseline)) {
         const response = await fetch(id === null ? "/api/expenses" : `/api/expenses/${id}`, {
           method: id === null ? "POST" : "PATCH",
@@ -146,7 +142,7 @@ export default function ExpenseDrawer({
         const message = errorMessage(response.status, payload);
         if (message) throw new Error(message);
         id = id ?? (payload.data.id as number);
-        setSavedId(id); // a retry now updates instead of creating a duplicate
+        setSavedId(id); 
         setBaseline(form);
         onSaved();
       }
@@ -202,11 +198,17 @@ export default function ExpenseDrawer({
             </label>
           </div>
           <p aria-live="polite">USD equivalent: ${(usdCents / 100).toFixed(2)}</p>
-          {usdCents >= 5000 && !file && (
+          {usdCents >= 5000 && expense === null && !file && (
             <p className="rounded-lg bg-amber-50 p-3 text-amber-800">
               This is $50 or more, so a receipt is required before you can submit it.
             </p>
           )}
+          {usdCents >= 5000 && expense !== null && (
+            <p className="rounded-lg bg-amber-50 p-3 text-amber-800">
+              This is $50 or more. Receipts cannot be attached while editing create a new expense with a receipt.
+            </p>
+          )}
+
           <label className="block">
             Date
             <input type="date" max={today} {...set("expense_date")} className={input} />
@@ -225,26 +227,28 @@ export default function ExpenseDrawer({
             Description
             <textarea {...set("description")} rows={3} className={input} />
           </label>
-          <label
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              pickFile(e.dataTransfer.files[0]);
-            }}
-            className="block cursor-pointer rounded-lg border border-dashed border-slate-300 p-4 text-center focus-within:border-slate-900"
-          >
-            Drop a receipt here or click to choose (PNG, JPEG or PDF, up to 5 MB)
-            <input
-              type="file"
-              accept={TYPES.join(",")}
-              disabled={saving}
-              onChange={(e) => {
-                pickFile(e.target.files?.[0]);
-                e.target.value = "";
+          {expense === null && (
+            <label
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                pickFile(e.dataTransfer.files[0]);
               }}
-              className="sr-only"
-            />
-          </label>
+              className="block cursor-pointer rounded-lg border border-dashed border-slate-300 p-4 text-center focus-within:border-slate-900"
+            >
+              Drop a receipt here or click to choose (PNG, JPEG or PDF, up to 5 MB)
+              <input
+                type="file"
+                accept={TYPES.join(",")}
+                disabled={saving}
+                onChange={(e) => {
+                  pickFile(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+                className="sr-only"
+              />
+            </label>
+          )}
           {file && preview && (
             <div className="space-y-2">
               {file.type === "application/pdf" ? (

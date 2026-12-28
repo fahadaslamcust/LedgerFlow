@@ -134,6 +134,11 @@ export async function GET(req: NextRequest) {
     },
     kpis: {
       byStatus: kpisResult,
-    }
+    },
+    currentUser: {
+    id: currentUser.id,
+    role: currentUser.role,
+    department: currentUser.department,
+   }
   });
 }

@@ -39,10 +39,13 @@ type Expense = {
   updatedAt: string | null;
 };
 
+type CurrentUser = { id: number; role: "EMPLOYEE" | "MANAGER" | "FINANCE"; department: string };
+
 type ListResponse = {
   data: Expense[];
   pagination: { page: number; limit: number; total: number; totalPages: number };
   kpis: { byStatus: { status: string; totalAmountCents: number; count: number }[] };
+  currentUser: CurrentUser;
 };
 
 type ActionKind =
@@ -76,7 +79,7 @@ const CATEGORY_OPTIONS = [
 
 const CURRENCY_OPTIONS = ["USD", "EUR", "GBP"];
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 4;
 
 const ACTION_PATH: Record<ActionKind, string> = {
   submit: "/submit",
@@ -335,6 +338,7 @@ function RowActions({
   onOpenForm,
   onEdit,
   onView,
+  currentUser
 }: {
   onEdit: () => void;
   onView: () => void;
@@ -342,12 +346,20 @@ function RowActions({
   busy: { id: number; kind: ActionKind } | null;
   onAction: (id: number, kind: ActionKind) => void;
   onOpenForm: (form: OpenForm) => void;
+  currentUser: CurrentUser | null;
 }) {
+  const isManager = currentUser?.role === "MANAGER";
+  const isFinance = currentUser?.role === "FINANCE";
+  const isOwnExpense = currentUser != null && row.ownerId === String(currentUser.id);
+  const canReopen = isOwnExpense;
+  const canApprove = isManager && !isOwnExpense;
+  const canReject = isManager && !isOwnExpense;
+  const canReimburse = isFinance;
   const isBusy = busy?.id === row.id;
   return (
     <div className="flex flex-wrap items-center justify-end gap-1">
       <ActionButton onClick={onView}>View</ActionButton>
-      {row.status === "DRAFT" ? (
+      {row.status === "DRAFT"  && isOwnExpense ? (
         <>
           <button
             type="button"
@@ -374,8 +386,9 @@ function RowActions({
           </ActionButton>
         </>
       ) : null}
-      {row.status === "SUBMITTED" ? (
+      {row.status === "SUBMITTED" && (canApprove || canReject) ? (
         <>
+          {canApprove ?
           <ActionButton
             tone="primary"
             disabled={isBusy}
@@ -383,17 +396,18 @@ function RowActions({
             onClick={() => onAction(row.id, "approve")}
           >
             Approve
-          </ActionButton>
+          </ActionButton> : null}
+          {canReject ? 
           <ActionButton
             tone="danger"
             disabled={isBusy}
             onClick={() => onOpenForm({ id: row.id, kind: "reject" })}
           >
             Reject
-          </ActionButton>
+          </ActionButton> : null}
         </>
       ) : null}
-      {row.status === "APPROVED" ? (
+      {row.status === "APPROVED" && canReimburse ? (
         <ActionButton
           tone="primary"
           disabled={isBusy}
@@ -402,7 +416,7 @@ function RowActions({
           Reimburse
         </ActionButton>
       ) : null}
-      {row.status === "REJECTED" ? (
+      {row.status === "REJECTED" && canReopen ? (
         <ActionButton
           disabled={isBusy}
           busy={isBusy && busy?.kind === "reopen"}
@@ -411,15 +425,13 @@ function RowActions({
           Reopen
         </ActionButton>
       ) : null}
-      {row.status === "REIMBURSED" ? (
-        <span className="px-2 text-xs text-slate-400">Settled</span>
-      ) : null}
     </div>
   );
 }
 
 function ExpensesDashboard() {
   const router = useRouter();
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [drawer, setDrawer] = useState<{ expense: Expense | null } | null>(null);
   const [viewing, setViewing] = useState<Expense | null>(null);
   const [importing, setImporting] = useState(false);
@@ -537,6 +549,7 @@ function ExpensesDashboard() {
         return payload as ListResponse;
       })
       .then((payload) => {
+        setCurrentUser(payload.currentUser ?? null);
         setRows(payload.data ?? []);
         setPagination(payload.pagination);
         setApiKpis(payload.kpis ?? { byStatus: [] });
@@ -952,6 +965,7 @@ function ExpensesDashboard() {
                             onEdit={() => setDrawer({ expense: row })}
                             row={row}
                             busy={busy}
+                            currentUser={currentUser} 
                             onAction={(id, kind) => void runAction(id, kind)}
                             onOpenForm={(form) => {
                               setOpenForm(form);
@@ -978,7 +992,7 @@ function ExpensesDashboard() {
                                 event.preventDefault();
                                 submitForm(row.id, openForm.kind);
                               }}
-                              className="flex flex-wrap items-start gap-3"
+                              className="flex flex-col gap-2"
                             >
                               <div className="min-w-64 flex-1">
                                 <label
@@ -1016,24 +1030,27 @@ function ExpensesDashboard() {
                                   ) : null}
                                 </div>
                               </div>
-                              <button
-                                type="submit"
-                                disabled={busy?.id === row.id}
-                                className="h-9 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-                              >
-                                Confirm
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenForm(null);
-                                  setFormValue("");
-                                  setFormError(null);
-                                }}
-                                className="h-9 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-white"
-                              >
-                                Cancel
-                              </button>
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  type="submit"
+                                  disabled={busy?.id === row.id}
+                                  className="h-9 rounded-lg bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+                                >
+                                  Confirm
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenForm(null);
+                                    setFormValue("");
+                                    setFormError(null);
+                                  }}
+                                  className="h-9 rounded-lg border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-white"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
                             </form>
                           </td>
                         </tr>

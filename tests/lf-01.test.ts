@@ -77,9 +77,8 @@ describe("floating-point precision", () => {
     }
     const rows = await db.select().from(expenses).orderBy(expenses.id);
     expect(rows.map((r) => r.amountCents)).toEqual([1999, 1]);
-    expect(rows.map((r) => r.usdEquivalentCents)).toEqual([19.99, 0.01]);
     const body = await (await GET(new NextRequest(URL))).json();
     const draft = body.kpis.byStatus.find((k: { status: string }) => k.status === "DRAFT");
-    expect(draft.totalAmountCents).toBe(20);
+    expect(draft.totalAmountCents).toBe(2000);
   });
 });

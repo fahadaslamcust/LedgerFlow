@@ -208,7 +208,7 @@ export default function BulkImportModal({
                 className="sr-only"
                 onChange={(event) => {
                   pickFile(event.target.files?.[0]);
-                  event.target.value = ""; // lets the same file be picked again
+                  event.target.value = ""; 
                 }}
               />
               <span className="break-all text-sm font-medium text-slate-900">
