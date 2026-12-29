@@ -26,7 +26,7 @@ export async function POST(req: NextRequest,{ params }: { params: Promise<{ id: 
     if(["SUBMITTED", "APPROVED", "REIMBURSED"].includes(existing.status)){
         return NextResponse.json({ error: { code: "CONFLICT", message:"The status of expense is not in draft", currentState:{status: existing.status}}});
     }
-    if(existing.usdEquivalentCents>= 50){
+    if(existing.usdEquivalentCents>= 5000){
         return NextResponse.json({ error:
             { code: "RECEIPT_REQUIRED",
                message:"Any expense with $50 or more cannot be submitted without an attached valid receipt " 

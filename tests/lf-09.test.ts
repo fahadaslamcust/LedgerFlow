@@ -6,7 +6,7 @@ import { POST } from "@/app/api/expenses/[id]/receipt/route";
 const { select, insert, writeFile } = vi.hoisted(() => ({
   select: vi.fn(),
   insert: vi.fn(),
-  writeFile: vi.fn(),
+  writeFile: vi.fn()
 }));
 
 vi.mock("next/headers", () => ({

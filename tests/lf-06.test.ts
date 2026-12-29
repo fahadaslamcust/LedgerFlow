@@ -69,7 +69,7 @@ const createExpense = () =>
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        amount_cents:50,
+        amount_cents:5000,
         currency: "EUR",
         expense_date: "2026-12-01",
         vendor:"test vendor",

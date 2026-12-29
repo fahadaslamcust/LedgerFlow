@@ -3,7 +3,9 @@ import { cookies } from "next/headers";
 import { SESSION_COOKIE, verifySessionToken } from "@/session";
 import { db } from "@/db";
 import { expenses,users,expenseAuditLogs } from "@/db/schema";
-import {eq} from "drizzle-orm";
+import {eq,and,sql} from "drizzle-orm";
+import { z } from "zod";
+const bodySchema = z.object({ version: z.number().int().positive().optional() });
 // req is not used in the function but it is passed because next js expects this function to have 2 arguments
 export async function POST(req: NextRequest,{ params }: { params: Promise<{ id: string }> }) {
     const cookieJar = await cookies();
@@ -29,19 +31,26 @@ export async function POST(req: NextRequest,{ params }: { params: Promise<{ id: 
     if(["DRAFT", "APPROVED", "REIMBURSED","REJECTED"].includes(existing.status)){
         return NextResponse.json({ error: { code: "CONFLICT", message:"This expense cannot be approved", currentState:{status: existing.status}}});
     }
-    const [updated] = await db
-        .update(expenses)
-        .set({
-          status:"APPROVED"
-        })
-        .where(eq(expenses.id, existing.id))
-        .returning();
-    await db.insert(expenseAuditLogs).values({
-            expenseId: String(existing.id),
-            actorId: String(currentUser.id),
-            action: "approve expense",
-            fromStatus: existing.status,
-            toStatus: updated.status
-        });
-    return NextResponse.json(updated);
+    const body = bodySchema.safeParse(await req.json().catch(() => ({})));
+    if (!body.success)
+        return NextResponse.json({ error: { code: "VALIDATION_ERROR", message:"Invalid version" } })
+    const version = body.data.version ?? existing.version;
+    const stillPending = and(
+        eq(expenses.id, Number(idResult)),
+        eq(expenses.version, version),
+        eq(expenses.status, "SUBMITTED"),
+    );
+    const [, updatedRows] = await db.batch([
+    db.run(sql`
+      INSERT INTO ${expenseAuditLogs} (expense_id, actor_id, action, from_status, to_status)
+      SELECT ${String(idResult)}, ${String(currentUser.id)}, 'approve expense', 'SUBMITTED', 'APPROVED'
+      FROM ${expenses} WHERE ${stillPending}
+    `),
+    db.update(expenses).set({ status: "APPROVED" }).where(stillPending).returning(),
+  ]);
+
+  if (updatedRows.length === 0) {
+    return NextResponse.json({ error: { code: "CONFLICT", message:"This expense was changed by another request"}},{status:409});
+  }
+  return NextResponse.json(updatedRows[0]);
 }
