@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest,{ params }: { params: Promise<{ id:
     return NextResponse.json({ error: { code: "FORBIDDEN", message:"You can edit your own expense only" } });
   }
   if (existing.status !== "DRAFT") {
-    return NextResponse.json({ error: { code: "CONFLICT", message:"Only DRAFT expenses can be edited", currentState:{status: existing.status}}});
+    return NextResponse.json({ error: { code: "CONFLICT", message:"Only DRAFT expenses can be edited. Please refresh this page", currentState:{status: existing.status}}});
   }
   const body = await req.json().catch(() => null);
   const parseResult = updateExpenseSchema.safeParse(body);

@@ -50,7 +50,7 @@ export const expenseAuditLogs = sqliteTable(
   "expense_audit_logs",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    expenseId: text("expense_id").notNull().references(() => expenses.id),
+    expenseId: text("expense_id").notNull().references(() => expenses.id,{ onDelete: "cascade" }),
     actorId: text("actor_id").notNull(),
     action: text("action").notNull(),
     fromStatus: text("from_status"),

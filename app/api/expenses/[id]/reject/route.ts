@@ -23,7 +23,7 @@ export async function POST(req: NextRequest,{ params }: { params: Promise<{ id: 
     const body=await req.json();
     const check=reasonSchema.safeParse(body);
     if(!check.success){
-    return NextResponse.json({ error: { code:"BAD_REQUEST", message:"Input is malformed", logs:check.error.flatten() } });
+    return NextResponse.json({ error: { code:"VALIDATION_ERROR", message:"Reason is invalid", fieldErrors:check.error.flatten().fieldErrors } });
     }
     if (currentUser.role!=="MANAGER") {
     return NextResponse.json({ error: { code: "FORBIDDEN", message:"You are not authorized to reject a submitted expense" } });

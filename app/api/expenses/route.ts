@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
   }
   if (query.search) {
     conditions.push(
-      sql`(${expenses.vendor} ILIKE ${`%${query.search}%`} OR ${expenses.description} ILIKE ${`%${query.search}%`})`
+      sql`(${expenses.vendor} LIKE ${`%${query.search}%`} OR ${expenses.description} LIKE ${`%${query.search}%`})`
     );
   }
   if (query.currency) {
