@@ -940,10 +940,10 @@ function ExpensesDashboard() {
                           {formatDate(row.expenseDate)}
                         </td>
                         <td className="px-4 py-3">
-                          <p className="font-medium text-slate-900">
+                          <p className="max-w-60 truncate font-medium text-slate-900">
                             {row.vendor}
                           </p>
-                          <p className="line-clamp-1 text-xs text-slate-500">
+                          <p className="max-w-60 truncate text-xs text-slate-500">
                             {row.description}
                           </p>
                         </td>
